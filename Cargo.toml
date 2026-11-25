@@ -1,0 +1,23 @@
+[package]
+name = "parseforest"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Incremental ambiguous parsing engine with a queryable shared forest"
+
+[lib]
+name = "parseforest"
+path = "src/lib.rs"
+
+[[bin]]
+name = "parseforest"
+path = "src/bin/parseforest.rs"
+
+[[bin]]
+name = "parseforest-legacy"
+path = "src/bin/parseforest-legacy.rs"
+
+[profile.release]
+strip = true
+lto = "thin"
+

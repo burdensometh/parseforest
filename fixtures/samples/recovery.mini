@@ -1,0 +1,4 @@
+let broken = (1 + 2
+let preserved = 9;
+preserved + 1;
+

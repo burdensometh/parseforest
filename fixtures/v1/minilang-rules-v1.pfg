@@ -1,0 +1,18 @@
+PFGRAMMAR	1
+RULE	0	Document ->  [0 none]
+RULE	1	Document -> Document Statement [0 left]
+RULE	2	Statement -> LetStatement [0 none]
+RULE	3	Statement -> ExpressionStatement [0 none]
+RULE	4	LetStatement -> let identifier = Expression ; [0 none]
+RULE	5	ExpressionStatement -> Expression ; [0 none]
+RULE	6	Expression -> identifier [100 none]
+RULE	7	Expression -> number [100 none]
+RULE	8	Expression -> ( Expression ) [90 none]
+RULE	9	Expression -> identifier ( ArgumentList ) [90 left]
+RULE	10	Expression -> Expression + Expression [10 left]
+RULE	11	Expression -> Expression - Expression [10 left]
+RULE	12	Expression -> Expression * Expression [20 left]
+RULE	13	Expression -> Expression / Expression [20 left]
+RULE	14	ArgumentList -> Expression [0 none]
+RULE	15	ArgumentList -> ArgumentList , Expression [0 left]
+END

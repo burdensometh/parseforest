@@ -1,0 +1,3 @@
+let value = a + b * c - d;
+emit(value, a + b + c);
+
