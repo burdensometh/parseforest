@@ -26,6 +26,7 @@ pub fn capabilities() -> CapabilitySet {
         "digest-trailed-snapshot",
         "legacy-rule-migration",
         "revision-pinned-pagination",
+        "reopenable-edit-journal",
     ];
     let material = format!(
         "{}:{}:{}:{}:{}",

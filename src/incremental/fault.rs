@@ -7,6 +7,13 @@ pub enum FaultPoint {
     AfterParse,
     BeforeCommit,
     AfterSnapshotBody,
+    /// Fails while the journal frame is being written, before it is durable.
+    /// The existing journal file keeps only complete earlier frames.
+    JournalWrite,
+    /// Fails after the frame bytes were written but before the durability
+    /// boundary (fsync) is acknowledged, modelling a process exit during the
+    /// intermediate segment of a revision publication.
+    JournalSync,
 }
 
 impl FaultPoint {
@@ -16,6 +23,8 @@ impl FaultPoint {
             Self::AfterParse => "after-parse",
             Self::BeforeCommit => "before-commit",
             Self::AfterSnapshotBody => "after-snapshot-body",
+            Self::JournalWrite => "journal-write",
+            Self::JournalSync => "journal-sync",
         }
     }
 }
