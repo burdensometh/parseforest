@@ -38,7 +38,7 @@ LOAD /tmp/example.pf
 QUIT
 ```
 
-`EDIT` coordinates are UTF-8 bytes and include an expected revision. A stale revision, reversed range, out-of-bounds range, or half-code-point boundary is rejected before state changes. `SAVE` writes a complete digest-trailed snapshot to a temporary sibling before rename; `LOAD` rejects missing or mismatched trailers.
+`EDIT` coordinates are UTF-8 bytes and include an expected revision. A stale revision, reversed range, out-of-bounds range, or half-code-point boundary is rejected before state changes. `SAVE` writes a complete digest-trailed snapshot to a temporary sibling before rename; `LOAD` rejects missing or mismatched trailers, tail corruption, unresolved references, and any digest drift without touching the current revision.
 
 ## Demonstrations and evidence
 
@@ -51,7 +51,16 @@ The engine intentionally exposes fault points only through its Rust API. They ar
 
 ## Snapshot compatibility
 
-Version 2 snapshots store the source, grammar content identity, revision, and a commit digest. The forest is rebuilt on load so no pointer or process-local ordering enters the durable contract. The v1 grammar fixture stores rule indices plus the historical semantic signature. Migration resolves each signature to exactly one current stable rule key and rejects missing or ambiguous mappings.
+Two snapshot layouts are understood:
+
+- **Version 3 (current, always written).** A digest-trailed text format that persists the normalized parse result, not just the source. It stores the grammar content identity, revision, and parse status; a source summary (byte length plus source hash); the root and partial-root sets; every node with an explicit per-node content digest; every packed family with its rule, split, precedence, recovery cost, label, and children; every diagnostic (code, severity, span, message, expected tokens, recovery action, related root, revision); the hex-encoded source; and a `COMMIT` digest over the whole body.
+- **Version 2 (legacy, read-only).** The historical source-only layout holding the source, grammar identity, revision, and commit digest. Version 2 files still load, but because they carry no forest they are always rebuilt by re-parsing the source. New saves never use this layout.
+
+On load, version 3 snapshots pass layered verification before any engine state changes: the `COMMIT` trailer must match the body and end the file (tail corruption, half writes, and appended garbage are rejected); the source length and hash must match; every node and family reference must resolve, spans must nest, leaves and branches must be well-formed, the graph must be reachable and acyclic; family ids and leaf ids are recomputed as content hashes, and each branch node is checked against its saved content digest; finally the saved forest and diagnostic digests and the grammar identity are cross-checked, and every family rule key must resolve in the engine's grammar.
+
+Two load modes are available. `LOAD` (restore) materializes the verified forest and diagnostics directly, re-lexing only the token stream. `LOAD_RECOMPUTE` instead runs a fresh full parse and compares the canonical forest signature, diagnostic semantic keys, status, and both digests against the saved payload, item by item, before committing. In both modes a rejected snapshot — malformed grammar, broken trailer, or drift — returns an error and leaves the current revision intact.
+
+The separate v1 grammar fixture stores rule indices plus the historical semantic signature. Migration resolves each signature to exactly one current stable rule key and rejects missing or ambiguous mappings.
 
 ## Correctness reference
 

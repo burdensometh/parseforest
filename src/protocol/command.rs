@@ -15,6 +15,7 @@ pub enum Command {
     CompareFull,
     Save(PathBuf),
     Load(PathBuf),
+    LoadRecompute(PathBuf),
     Stats,
     Source,
     Help,
@@ -51,6 +52,9 @@ impl Command {
                 unescape_field(rest).map_err(|error| CommandError(error.to_string()))?,
             ))),
             "LOAD" if !rest.is_empty() => Ok(Self::Load(PathBuf::from(
+                unescape_field(rest).map_err(|error| CommandError(error.to_string()))?,
+            ))),
+            "LOAD_RECOMPUTE" if !rest.is_empty() => Ok(Self::LoadRecompute(PathBuf::from(
                 unescape_field(rest).map_err(|error| CommandError(error.to_string()))?,
             ))),
             "STATS" if rest.is_empty() => Ok(Self::Stats),

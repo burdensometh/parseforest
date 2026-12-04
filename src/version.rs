@@ -3,7 +3,7 @@ use crate::stable_hash;
 pub const PRODUCT: &str = "ParseForest";
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PROTOCOL_VERSION: u32 = 1;
-pub const SNAPSHOT_VERSION: u32 = 2;
+pub const SNAPSHOT_VERSION: u32 = 3;
 pub const LEGACY_GRAMMAR_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,6 +24,7 @@ pub fn capabilities() -> CapabilitySet {
         "grammar-owned-recovery",
         "full-rebuild-reference",
         "digest-trailed-snapshot",
+        "verified-forest-snapshot",
         "legacy-rule-migration",
         "revision-pinned-pagination",
     ];

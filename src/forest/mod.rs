@@ -21,5 +21,9 @@ pub use enumerate::{Enumeration, EnumerationLimit};
 pub use manifest::{build_manifest, ForestManifest, ManifestFamily, ManifestNode};
 pub use node::{FamilyId, Forest, Node, NodeId, NodeKind, PackedFamily};
 pub use query::{ForestError, ForestStats, NodeView};
-pub use snapshot::{decode_snapshot, encode_snapshot, SnapshotError, SnapshotHeader};
+pub use snapshot::{
+    decode_snapshot, decode_verified_snapshot, diagnostic_digest, encode_snapshot,
+    encode_verified_snapshot, forest_digest, restore_tokens, LoadMode, SnapshotError,
+    SnapshotHeader, SnapshotPayload,
+};
 pub use validate::{ForestViolation, ValidationReport};

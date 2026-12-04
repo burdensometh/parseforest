@@ -1,5 +1,5 @@
 use super::{escape_field, Command};
-use crate::forest::ChoicePolicy;
+use crate::forest::{ChoicePolicy, LoadMode};
 use crate::incremental::Engine;
 use std::io::{self, BufRead, Write};
 
@@ -131,6 +131,12 @@ impl ProtocolServer {
                 self.engine.load(&path).map_err(|error| error.to_string())?;
                 Ok(status_response(&self.engine))
             }
+            Command::LoadRecompute(path) => {
+                self.engine
+                    .load_with(&path, LoadMode::Recompute)
+                    .map_err(|error| error.to_string())?;
+                Ok(status_response(&self.engine))
+            }
             Command::Stats => {
                 let stats = self.engine.stats();
                 Ok(Response::ok([
@@ -151,7 +157,7 @@ impl ProtocolServer {
             }
             Command::Source => Ok(Response::ok([format!("revision={}", self.engine.revision()), format!("source={}", self.engine.source())])),
             Command::Help => Ok(Response::ok([
-                "commands=PARSE,EDIT,ROOTS,NODE,CHOOSE,DIAGNOSTICS,COMPARE_FULL,SAVE,LOAD,STATS,SOURCE,HELP,QUIT".to_string(),
+                "commands=PARSE,EDIT,ROOTS,NODE,CHOOSE,DIAGNOSTICS,COMPARE_FULL,SAVE,LOAD,LOAD_RECOMPUTE,STATS,SOURCE,HELP,QUIT".to_string(),
                 "edit=EDIT <revision> <start-byte> <end-byte> <escaped-replacement>".to_string(),
                 "choose=CHOOSE <root-id> <recovery|precedence|left|right|stable>".to_string(),
             ])),

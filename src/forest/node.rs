@@ -32,6 +32,19 @@ impl NodeKind {
             Self::Recovery => "Recovery",
         }
     }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "Document" => Some(Self::Document),
+            "Statement" => Some(Self::Statement),
+            "LetStatement" => Some(Self::LetStatement),
+            "ExpressionStatement" => Some(Self::ExpressionStatement),
+            "Expression" => Some(Self::Expression),
+            "ArgumentList" => Some(Self::ArgumentList),
+            "Recovery" => Some(Self::Recovery),
+            other => crate::lexicon::TokenKind::from_name(other).map(Self::Token),
+        }
+    }
 }
 
 impl fmt::Display for NodeKind {

@@ -90,6 +90,26 @@ impl TokenKind {
         matches!(self, Self::Plus | Self::Minus | Self::Star | Self::Slash)
     }
 
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "let" => Some(Self::Let),
+            "identifier" => Some(Self::Identifier),
+            "number" => Some(Self::Number),
+            "=" => Some(Self::Equals),
+            "+" => Some(Self::Plus),
+            "-" => Some(Self::Minus),
+            "*" => Some(Self::Star),
+            "/" => Some(Self::Slash),
+            "(" => Some(Self::LeftParen),
+            ")" => Some(Self::RightParen),
+            "," => Some(Self::Comma),
+            ";" => Some(Self::Semicolon),
+            "invalid character" => Some(Self::Invalid),
+            "end of input" => Some(Self::Eof),
+            _ => None,
+        }
+    }
+
     pub const fn is_trivia_boundary(self) -> bool {
         matches!(
             self,
