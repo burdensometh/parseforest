@@ -2,7 +2,10 @@ use super::{
     apply_batch_to_source, apply_to_source, compute_reuse, Edit, EditError, FaultPoint,
     FaultSchedule, InjectedFault, ReuseLedger, SpanMap,
 };
-use crate::diagnostics::Diagnostic;
+use crate::diagnostics::{
+    identity_registry, Diagnostic, DiagnosticLedgerArchive, DiagnosticLedgerCursor,
+    DiagnosticLedgerError, DiagnosticLedgerPage, DiagnosticLifecycleLedger,
+};
 use crate::forest::{decode_snapshot, encode_snapshot, Forest, SnapshotError, SnapshotHeader};
 use crate::grammar::{minilang, Grammar, GrammarError};
 use crate::lexicon::{safe_relex_window, RelexWindow, TokenStream};
@@ -93,6 +96,7 @@ pub struct Engine {
     source: String,
     outcome: ParseOutcome,
     reuse: ReuseLedger,
+    diagnostic_ledgers: DiagnosticLedgerArchive,
     last_relex: RelexWindow,
     faults: FaultSchedule,
 }
@@ -110,11 +114,17 @@ impl Engine {
             first_token: 0,
             past_last_token: outcome.tokens.len_without_eof(),
         };
+        let mut diagnostic_ledgers = DiagnosticLedgerArchive::new();
+        diagnostic_ledgers.publish(DiagnosticLifecycleLedger::initial(
+            outcome.revision,
+            &outcome.diagnostics,
+        ));
         Ok(Self {
             grammar,
             source,
             outcome,
             reuse: ReuseLedger::default(),
+            diagnostic_ledgers,
             last_relex,
             faults: FaultSchedule::default(),
         })
@@ -147,6 +157,40 @@ impl Engine {
     pub fn reuse(&self) -> &ReuseLedger {
         &self.reuse
     }
+    /// The lifecycle ledger published for the current revision (the most
+    /// recent edit transition, or the initial birth ledger).
+    pub fn diagnostic_ledger(&self) -> &DiagnosticLifecycleLedger {
+        self.diagnostic_ledgers
+            .latest()
+            .expect("an engine always publishes an initial diagnostic ledger")
+    }
+    /// Alias matching the feature name.
+    pub fn diagnostic_lifecycle_ledger(&self) -> &DiagnosticLifecycleLedger {
+        self.diagnostic_ledger()
+    }
+    /// Short alias for the current lifecycle ledger.
+    pub fn lifecycle_ledger(&self) -> &DiagnosticLifecycleLedger {
+        self.diagnostic_ledger()
+    }
+    /// Owned immutable snapshot of the current ledger; edits on the engine do
+    /// not affect the returned value.
+    pub fn diagnostic_ledger_snapshot(&self) -> DiagnosticLifecycleLedger {
+        self.diagnostic_ledger().clone()
+    }
+    /// Every published ledger period, oldest first.  Ledgers are immutable
+    /// and append-only; later edits never rewrite earlier periods.
+    pub fn diagnostic_ledger_archive(&self) -> &DiagnosticLedgerArchive {
+        &self.diagnostic_ledgers
+    }
+    /// Page a ledger period.  A cursor pins its target revision, so cursors
+    /// from older periods keep resolving after further edits.
+    pub fn diagnostic_ledger_page(
+        &self,
+        cursor: DiagnosticLedgerCursor,
+        page_size: usize,
+    ) -> Result<DiagnosticLedgerPage, DiagnosticLedgerError> {
+        self.diagnostic_ledgers.page(cursor, page_size)
+    }
     pub fn last_relex_window(&self) -> RelexWindow {
         self.last_relex
     }
@@ -174,10 +218,20 @@ impl Engine {
         self.faults.check(FaultPoint::AfterParse)?;
         let map = SpanMap::new(edit.old_span(), edit.replacement.len());
         let next_reuse = compute_reuse(&self.outcome.forest, &next_outcome.forest, &map);
+        let prior_identities = identity_registry(self.diagnostic_ledger());
+        let next_ledger = DiagnosticLifecycleLedger::reconcile_threaded(
+            self.revision(),
+            next_revision,
+            &map,
+            &self.outcome.diagnostics,
+            &next_outcome.diagnostics,
+            &prior_identities,
+        );
         self.faults.check(FaultPoint::BeforeCommit)?;
         self.source = next_source;
         self.outcome = next_outcome;
         self.reuse = next_reuse;
+        self.diagnostic_ledgers.publish(next_ledger);
         self.last_relex = relex;
         Ok(&self.outcome)
     }
@@ -209,12 +263,22 @@ impl Engine {
         let replacement_len = old_span.len().checked_add_signed(total_delta).unwrap_or(0);
         let map = SpanMap::new(old_span, replacement_len);
         let next_reuse = compute_reuse(&self.outcome.forest, &next_outcome.forest, &map);
+        let prior_identities = identity_registry(self.diagnostic_ledger());
+        let next_ledger = DiagnosticLifecycleLedger::reconcile_threaded(
+            self.revision(),
+            next_revision,
+            &map,
+            &self.outcome.diagnostics,
+            &next_outcome.diagnostics,
+            &prior_identities,
+        );
         self.faults.check(FaultPoint::BeforeCommit)?;
         let first = edits.iter().min_by_key(|edit| edit.start).unwrap();
         self.last_relex = safe_relex_window(&self.outcome.tokens, first.old_span());
         self.source = next_source;
         self.outcome = next_outcome;
         self.reuse = next_reuse;
+        self.diagnostic_ledgers.publish(next_ledger);
         Ok(&self.outcome)
     }
 
@@ -281,6 +345,12 @@ impl Engine {
         self.source = header.source;
         self.outcome = next;
         self.reuse = ReuseLedger::default();
+        let mut diagnostic_ledgers = DiagnosticLedgerArchive::new();
+        diagnostic_ledgers.publish(DiagnosticLifecycleLedger::initial(
+            header.revision,
+            &self.outcome.diagnostics,
+        ));
+        self.diagnostic_ledgers = diagnostic_ledgers;
         self.last_relex = RelexWindow {
             old_span: crate::lexicon::Span::new(0, self.source.len()),
             first_token: 0,

@@ -1,4 +1,5 @@
 use super::{escape_field, Command};
+use crate::diagnostics::render_row_wire;
 use crate::forest::ChoicePolicy;
 use crate::incremental::Engine;
 use std::io::{self, BufRead, Write};
@@ -115,6 +116,18 @@ impl ProtocolServer {
                 }).collect::<Vec<_>>();
                 Ok(Response::ok(std::iter::once(format!("count={}", rows.len())).chain(rows)))
             }
+            Command::DiagLedger { page_size, cursor } => {
+                let cursor = cursor.unwrap_or_else(|| {
+                    crate::diagnostics::DiagnosticLedgerCursor::first(
+                        self.engine.diagnostic_ledger().to_revision,
+                    )
+                });
+                let page = self
+                    .engine
+                    .diagnostic_ledger_page(cursor, page_size)
+                    .map_err(|error| error.to_string())?;
+                Ok(render_ledger_page(&page))
+            }
             Command::CompareFull => {
                 let comparison = self.engine.compare_full();
                 Ok(Response::ok([
@@ -151,9 +164,10 @@ impl ProtocolServer {
             }
             Command::Source => Ok(Response::ok([format!("revision={}", self.engine.revision()), format!("source={}", self.engine.source())])),
             Command::Help => Ok(Response::ok([
-                "commands=PARSE,EDIT,ROOTS,NODE,CHOOSE,DIAGNOSTICS,COMPARE_FULL,SAVE,LOAD,STATS,SOURCE,HELP,QUIT".to_string(),
+                "commands=PARSE,EDIT,ROOTS,NODE,CHOOSE,DIAGNOSTICS,DIAG_LEDGER,COMPARE_FULL,SAVE,LOAD,STATS,SOURCE,HELP,QUIT".to_string(),
                 "edit=EDIT <revision> <start-byte> <end-byte> <escaped-replacement>".to_string(),
                 "choose=CHOOSE <root-id> <recovery|precedence|left|right|stable>".to_string(),
+                "ledger=DIAG_LEDGER [page-size] [cursor] (aliases DIAGNOSTIC_LEDGER|LEDGER|DIAG_LIFECYCLE)".to_string(),
             ])),
             Command::Quit => {
                 self.quitting = true;
@@ -171,6 +185,83 @@ fn status_response(engine: &Engine) -> Response {
         format!("partial_roots={}", engine.forest().partial_roots.len()),
         format!("diagnostics={}", engine.diagnostics().len()),
     ])
+}
+
+fn render_ledger_page(page: &crate::diagnostics::DiagnosticLedgerPage) -> Response {
+    let counts = page.rows.iter().fold((0usize, 0, 0, 0, 0, 0), |acc, row| {
+        let (preserved, shifted, invalidated, fixed, reidentified, born) = acc;
+        match row.kind {
+            crate::diagnostics::LifecycleKind::Preserved => (
+                preserved + 1,
+                shifted,
+                invalidated,
+                fixed,
+                reidentified,
+                born,
+            ),
+            crate::diagnostics::LifecycleKind::Shifted => (
+                preserved,
+                shifted + 1,
+                invalidated,
+                fixed,
+                reidentified,
+                born,
+            ),
+            crate::diagnostics::LifecycleKind::Invalidated => (
+                preserved,
+                shifted,
+                invalidated + 1,
+                fixed,
+                reidentified,
+                born,
+            ),
+            crate::diagnostics::LifecycleKind::Fixed => (
+                preserved,
+                shifted,
+                invalidated,
+                fixed + 1,
+                reidentified,
+                born,
+            ),
+            crate::diagnostics::LifecycleKind::Reidentified => (
+                preserved,
+                shifted,
+                invalidated,
+                fixed,
+                reidentified + 1,
+                born,
+            ),
+            crate::diagnostics::LifecycleKind::Born => (
+                preserved,
+                shifted,
+                invalidated,
+                fixed,
+                reidentified,
+                born + 1,
+            ),
+        }
+    });
+    let (preserved, shifted, invalidated, fixed, reidentified, born) = counts;
+    let mut fields = vec![
+        format!("ledger_id={:016x}", page.ledger_id),
+        format!("revision={}", page.revision),
+        format!("from_revision={}", page.from_revision),
+        format!("page_size={}", page.page_size),
+        format!("returned={}", page.rows.len()),
+        format!("total={}", page.total),
+        format!(
+            "counts=preserved={preserved},shifted={shifted},invalidated={invalidated},fixed={fixed},reidentified={reidentified},born={born}"
+        ),
+        format!(
+            "next={}",
+            page.next
+                .as_ref()
+                .map(|cursor| cursor.encode())
+                .unwrap_or_else(|| "-".to_string())
+        ),
+    ];
+    fields.extend(page.rows.iter().map(render_row_wire));
+    Response::ok(fields)
 }
 
 pub fn run_stdio() -> Result<(), String> {

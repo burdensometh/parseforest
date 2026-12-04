@@ -9,6 +9,22 @@ pub enum DiagnosticDisposition {
     Invalidated,
 }
 
+impl DiagnosticDisposition {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Preserved => "preserved",
+            Self::Shifted => "shifted",
+            Self::Invalidated => "invalidated",
+        }
+    }
+}
+
+impl std::fmt::Display for DiagnosticDisposition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 pub fn reconcile_diagnostics(
     previous: &[Diagnostic],
     map: &SpanMap,

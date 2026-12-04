@@ -10,7 +10,16 @@ pub mod parser;
 pub mod protocol;
 pub mod version;
 
-pub use diagnostics::{Diagnostic, DiagnosticCode, RecoveryAction, Severity};
+pub use diagnostics::{
+    audit_diagnostic_lifecycle, build_diagnostic_ledger, compute_diagnostic_lifecycle,
+    diagnostic_identity, identity_registry, lifecycle_semantic_key, reconcile_diagnostic_lifecycle,
+    span_touches_edit, Diagnostic, DiagnosticAssociation, DiagnosticCode, DiagnosticId,
+    DiagnosticLedger, DiagnosticLedgerArchive, DiagnosticLedgerCursor, DiagnosticLedgerError,
+    DiagnosticLedgerPage, DiagnosticLifecycleCursor, DiagnosticLifecycleError,
+    DiagnosticLifecycleLedger, DiagnosticLifecyclePage, DiagnosticLifecycleRow,
+    DiagnosticOccurrence, LifecycleAudit, LifecycleCounts, LifecycleKind, LifecycleViolation,
+    RecoveryAction, Severity,
+};
 pub use forest::{ChoicePolicy, Forest, Node, NodeId, NodeKind, PackedFamily};
 pub use grammar::{Associativity, Grammar, GrammarError, Rule, RuleKey, Symbol};
 pub use incremental::{Edit, EditError, Engine, Revision, RevisionStats};
