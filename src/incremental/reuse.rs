@@ -1,5 +1,5 @@
 use super::SpanMap;
-use crate::forest::{Forest, Node, NodeId};
+use crate::forest::{Forest, IdRemap, Node, NodeId};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -30,6 +30,45 @@ impl ReuseLedger {
     }
     pub fn shifted_count(&self) -> usize {
         self.records.iter().filter(|record| record.shifted).count()
+    }
+
+    /// Produce a copy of the ledger whose node id columns follow a forest
+    /// rebind remap. The `exact_identity` flag is recomputed from the
+    /// translated endpoints so the ledger stays consistent with
+    /// [`crate::incremental::audit_reuse`], which checks the flag against
+    /// `old == new`. Span-derived `shifted` facts and structural keys are
+    /// unchanged by identity rebinding.
+    pub fn remap_ids(&self, remap: &IdRemap) -> ReuseLedger {
+        let records = self
+            .records
+            .iter()
+            .map(|record| {
+                let old = remap.resolve(record.old);
+                let new = remap.resolve(record.new);
+                ReuseRecord {
+                    old,
+                    new,
+                    exact_identity: old == new,
+                    shifted: record.shifted,
+                    structural_key: record.structural_key.clone(),
+                }
+            })
+            .collect();
+        let mut invalidated: Vec<NodeId> = self
+            .invalidated
+            .iter()
+            .map(|id| remap.resolve(*id))
+            .collect();
+        let mut created: Vec<NodeId> = self.created.iter().map(|id| remap.resolve(*id)).collect();
+        invalidated.sort_unstable();
+        invalidated.dedup();
+        created.sort_unstable();
+        created.dedup();
+        ReuseLedger {
+            records,
+            invalidated,
+            created,
+        }
     }
 }
 

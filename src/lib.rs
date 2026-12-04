@@ -10,8 +10,8 @@ pub mod parser;
 pub mod protocol;
 pub mod version;
 
-pub use diagnostics::{Diagnostic, DiagnosticCode, RecoveryAction, Severity};
-pub use forest::{ChoicePolicy, Forest, Node, NodeId, NodeKind, PackedFamily};
+pub use diagnostics::{remap_diagnostics, Diagnostic, DiagnosticCode, RecoveryAction, Severity};
+pub use forest::{ChoicePolicy, Forest, IdRemap, Node, NodeId, NodeKind, PackedFamily};
 pub use grammar::{Associativity, Grammar, GrammarError, Rule, RuleKey, Symbol};
 pub use incremental::{Edit, EditError, Engine, Revision, RevisionStats};
 pub use lexicon::{LexError, Token, TokenKind, TokenStream};

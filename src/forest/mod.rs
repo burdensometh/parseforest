@@ -8,6 +8,7 @@ mod enumerate;
 mod manifest;
 mod node;
 mod query;
+mod rebind;
 mod snapshot;
 mod validate;
 
@@ -21,5 +22,6 @@ pub use enumerate::{Enumeration, EnumerationLimit};
 pub use manifest::{build_manifest, ForestManifest, ManifestFamily, ManifestNode};
 pub use node::{FamilyId, Forest, Node, NodeId, NodeKind, PackedFamily};
 pub use query::{ForestError, ForestStats, NodeView};
+pub use rebind::IdRemap;
 pub use snapshot::{decode_snapshot, encode_snapshot, SnapshotError, SnapshotHeader};
 pub use validate::{ForestViolation, ValidationReport};

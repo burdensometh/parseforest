@@ -1,4 +1,4 @@
-use crate::forest::NodeId;
+use crate::forest::{IdRemap, NodeId};
 use crate::lexicon::{Span, TokenKind};
 use std::fmt;
 
@@ -123,6 +123,14 @@ impl Diagnostic {
         self
     }
 
+    /// Move the associated forest root through a rebind remap so a diagnostic
+    /// never keeps pointing at a superseded node id.
+    pub fn rebind_root(&mut self, remap: &IdRemap) {
+        if let Some(root) = self.related_root {
+            self.related_root = Some(remap.resolve(root));
+        }
+    }
+
     pub fn semantic_key(&self) -> String {
         format!(
             "{}:{}:{}:{}:{}",
@@ -136,5 +144,14 @@ impl Diagnostic {
                 .join(","),
             self.action.describe()
         )
+    }
+}
+
+/// Rewrite every `related_root` association in place through a rebind remap.
+/// Diagnostic semantic keys (code/span/expectation/action) are unaffected by
+/// node identity rebinding.
+pub fn remap_diagnostics(diagnostics: &mut [Diagnostic], remap: &IdRemap) {
+    for diagnostic in diagnostics {
+        diagnostic.rebind_root(remap);
     }
 }

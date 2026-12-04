@@ -61,12 +61,7 @@ impl PackedFamily {
         label: impl Into<String>,
     ) -> Self {
         let label = label.into();
-        let mut encoded = format!("{rule}:{split:?}:{precedence}:{recovery_cost}:{label}");
-        for child in &children {
-            encoded.push(':');
-            encoded.push_str(&child.to_string());
-        }
-        let id = stable_hash(&[encoded.as_bytes()]);
+        let id = family_identity(rule, &children, split, precedence, recovery_cost, &label);
         Self {
             id,
             rule,
@@ -76,6 +71,21 @@ impl PackedFamily {
             recovery_cost,
             label,
         }
+    }
+
+    /// The complete canonical content encoding of a family. Unlike
+    /// [`PackedFamily::structural_key`] this commits to the rule label and to
+    /// every child identity, so two families are equal exactly when this
+    /// string is equal. It is also the input of the family content id.
+    pub fn content_encoding(&self) -> String {
+        family_encoding(
+            self.rule,
+            &self.children,
+            self.split,
+            self.precedence,
+            self.recovery_cost,
+            &self.label,
+        )
     }
 
     pub fn structural_key(&self) -> String {
@@ -96,6 +106,45 @@ impl PackedFamily {
     }
 }
 
+/// Canonical textual encoding of every field that defines a family's
+/// content, including the canonical identities of its children.
+pub(crate) fn family_encoding(
+    rule: RuleKey,
+    children: &[NodeId],
+    split: Option<usize>,
+    precedence: u16,
+    recovery_cost: u16,
+    label: &str,
+) -> String {
+    let mut encoded = format!("{rule}:{split:?}:{precedence}:{recovery_cost}:{label}");
+    for child in children {
+        encoded.push(':');
+        encoded.push_str(&child.to_string());
+    }
+    encoded
+}
+
+/// Content-addressed identity of a single family.
+pub(crate) fn family_identity(
+    rule: RuleKey,
+    children: &[NodeId],
+    split: Option<usize>,
+    precedence: u16,
+    recovery_cost: u16,
+    label: &str,
+) -> FamilyId {
+    let encoded = family_encoding(rule, children, split, precedence, recovery_cost, label);
+    stable_hash(&[encoded.as_bytes()])
+}
+
+/// Sort families into a canonical, insertion-order-independent order and drop
+/// duplicates that carry identical normalized content. Two writes that append
+/// the same family set in different orders therefore converge on one vector.
+pub(crate) fn normalize_families(families: &mut Vec<PackedFamily>) {
+    families.sort_by(|a, b| a.content_encoding().cmp(&b.content_encoding()));
+    families.dedup_by(|a, b| a.content_encoding() == b.content_encoding());
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Node {
     pub id: NodeId,
@@ -109,7 +158,7 @@ pub struct Node {
 impl Node {
     pub fn leaf(kind: TokenKind, span: Span, text: impl Into<String>) -> Self {
         let text = text.into();
-        let id = node_identity(&NodeKind::Token(kind), span, Some(&text), &[]);
+        let id = compute_node_id(&NodeKind::Token(kind), span, Some(&text), &[]);
         Self {
             id,
             kind: NodeKind::Token(kind),
@@ -123,10 +172,14 @@ impl Node {
     pub fn branch(
         kind: NodeKind,
         span: Span,
-        families: Vec<PackedFamily>,
+        mut families: Vec<PackedFamily>,
         recovered: bool,
     ) -> Self {
-        let id = node_identity(&kind, span, None, &families);
+        // The node identity commits to the normalized complete family set,
+        // never to the order in which families happened to be written.
+        normalize_families(&mut families);
+        let family_ids: Vec<FamilyId> = families.iter().map(|family| family.id).collect();
+        let id = compute_node_id(&kind, span, None, &family_ids);
         Self {
             id,
             kind,
@@ -159,14 +212,19 @@ impl Node {
     }
 }
 
-fn node_identity(
+/// Content-addressed identity of a node from its intrinsic content and the
+/// canonical identities of its normalized family set. `family_ids` must be
+/// the family ids in canonical (normalized) order; the function sorts them
+/// again defensively so callers cannot leak insertion order into the id.
+pub(crate) fn compute_node_id(
     kind: &NodeKind,
     span: Span,
     text: Option<&str>,
-    families: &[PackedFamily],
+    family_ids: &[FamilyId],
 ) -> NodeId {
-    let mut family_ids: Vec<_> = families.iter().map(|family| family.id).collect();
+    let mut family_ids: Vec<_> = family_ids.iter().copied().collect();
     family_ids.sort_unstable();
+    family_ids.dedup();
     let encoded = format!(
         "{}:{}:{}:{}:{}",
         kind.name(),
